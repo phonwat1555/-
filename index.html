@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบตรวจสอบและพิมพ์รหัสผ่าน - สกร.นม</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Sarabun', sans-serif;
+            background-color: #F3F4F6; /* สีเทาอ่อนสบายตา */
+        }
+
+        /* ซ่อน Scrollbar แต่ยังเลื่อนได้ */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Animation สลับหน้า */
+        .fade-in {
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 1.5cm;
+            }
+            
+            body {
+                background-color: white !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+
+            /* ซ่อนองค์ประกอบที่ไม่ต้องการตอนปริ้น */
+            .no-print, #searchView, #listView {
+                display: none !important;
+            }
+
+            /* ปรับ Card ให้กลายเป็นกระดาษเปล่า ไม่มีเงา ไม่มีขอบโค้งเยอะๆ */
+            #resultView {
+                display: block !important;
+                box-shadow: none !important;
+                border: 1px solid #E5E7EB !important; /* ขอบบางๆ ให้เห็นขอบเขต */
+                border-radius: 8px !important;
+                margin: 0 auto !important;
+                padding: 2cm 1.5cm !important;
+                width: 100% !important;
+                max-width: 18cm !important; /* จำกัดความกว้างไม่ให้ล้น A4 */
+            }
+
+            /* ปรับข้อความเตือนตอนปริ้น */
+            .print-alert {
+                border: 2px solid #F59E0B !important;
+                background-color: #FEF3C7 !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 sm:p-8">
+
+    <!-- Container หลัก ควบคุมความกว้าง -->
+    <div class="w-full max-w-2xl relative">
+        
+        <!-- ==================== หน้า 1: ฟอร์มค้นหา ==================== -->
+        <div id="searchView" class="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden fade-in block">
+            
+            <!-- Header พื้นหลังสีเทาเข้มตัดกับโลโก้ -->
+            <div class="bg-gray-800 p-8 flex flex-col items-center justify-center">
+                <img src="https://i.postimg.cc/hQRWnHp0/logo-skr-nm.png" alt="logo สกร.นม" class="h-20 w-auto object-contain mb-4 drop-shadow-md">
+                <h1 class="text-2xl font-bold text-white text-center">ระบบตรวจสอบข้อมูลผู้ใช้งาน</h1>
+                <p class="text-gray-300 text-sm mt-1 text-center">สกร.นม - ระบบสารสนเทศ</p>
+            </div>
+            
+            <!-- ส่วนฟอร์ม -->
+            <div class="p-8 sm:p-10">
+                <form id="searchForm" class="space-y-6">
+                    <div>
+                        <label for="searchInput" class="block text-sm font-semibold text-gray-700 mb-2">
+                            ค้นหาด้วย รหัส, ชื่อ หรือ นามสกุล
+                        </label>
+                        <div class="relative">
+                            <!-- Icon แว่นขยาย -->
+                            <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                                <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                </svg>
+                            </div>
+                            <input type="text" id="searchInput" required placeholder="พิมพ์เพื่อค้นหา..." 
+                                class="w-full pl-12 pr-4 py-4 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:bg-white outline-none transition-all text-gray-800 text-lg shadow-inner">
+                        </div>
+                    </div>
+                    
+                    <button type="submit" id="submitBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-4 rounded-xl transition-all shadow-md hover:shadow-lg flex justify-center items-center group">
+                        ค้นหาข้อมูล
+                        <svg class="w-5 h-5 ml-2 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
+                        </svg>
+                    </button>
+                </form>
+
+                <!-- สถานะ Loading -->
+                <div id="loading" class="hidden flex-col items-center justify-center mt-8 space-y-3">
+                    <svg class="animate-spin h-8 w-8 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span class="text-gray-500 font-medium animate-pulse">กำลังดึงข้อมูล...</span>
+                </div>
+                
+                <!-- แจ้งเตือน Error -->
+                <div id="errorMsg" class="hidden mt-6 p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-center text-sm font-medium flex items-center justify-center">
+                    <!-- จะใส่ข้อความ Error ตรงนี้ -->
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== หน้า 2: รายการผู้ที่ค้นพบ (List View) ==================== -->
+        <div id="listView" class="hidden bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden fade-in">
+            
+            <div class="bg-gray-50 border-b border-gray-200 p-4 sm:p-6 flex items-center justify-between sticky top-0 z-10">
+                <button type="button" id="backToSearchBtn" class="text-gray-500 hover:text-gray-900 inline-flex items-center transition-colors font-medium bg-white px-3 py-1.5 rounded-lg border border-gray-200 shadow-sm hover:shadow">
+                    <svg class="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+                    </svg>
+                    ค้นหาใหม่
+                </button>
+                <h2 class="text-lg font-bold text-gray-800">พบข้อมูล <span id="matchCount" class="text-blue-600">0</span> รายการ</h2>
+            </div>
+
+            <!-- กล่องแสดงรายการ (Scroll ได้) -->
+            <div class="p-4 sm:p-6 max-h-[60vh] overflow-y-auto hide-scrollbar">
+                <div id="resultList" class="space-y-3">
+                    <!-- รายการจะถูกแทรกที่นี่ -->
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== หน้า 3: บัตรข้อมูล (Result / Print View) ==================== -->
+        <div id="resultView" class="hidden bg-white rounded-2xl shadow-xl border border-gray-100 p-8 sm:p-12 fade-in">
+            
+            <!-- ปุ่ม Action (ซ่อนตอนปริ้น) -->
+            <div class="flex justify-between items-center mb-8 no-print border-b border-gray-100 pb-6">
+                <button type="button" id="backToListBtn" class="text-gray-500 hover:text-gray-900 inline-flex items-center transition-colors font-medium bg-gray-50 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-100">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+                    </svg>
+                    ย้อนกลับ
+                </button>
+                <button type="button" onclick="window.print()" class="bg-gray-800 hover:bg-black text-white font-semibold py-2 px-6 rounded-lg shadow-md hover:shadow-lg inline-flex items-center transition-all">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                    </svg>
+                    พิมพ์เอกสาร
+                </button>
+            </div>
+
+            <!-- ส่วนหัวเอกสาร (เห็นชัดตอนปริ้น) -->
+            <div class="text-center mb-8 pb-6 border-b-2 border-gray-100">
+                <img src="https://i.postimg.cc/hQRWnHp0/logo-skr-nm.png" alt="logo สกร.นม" class="h-16 w-auto object-contain mx-auto mb-4 grayscale">
+                <h2 class="text-2xl font-bold text-gray-900">เอกสารข้อมูลผู้ใช้งาน</h2>
+                <p class="text-sm text-gray-500 mt-1">รหัสผ่านสำหรับเข้าสู่ระบบสารสนเทศ</p>
+            </div>
+
+            <!-- พื้นที่แสดงข้อมูล Grid -->
+            <div id="studentData" class="grid grid-cols-1 gap-y-4 gap-x-8 sm:grid-cols-2 mb-10">
+                <!-- ข้อมูลจะถูกเติมที่นี่ -->
+            </div>
+
+            <!-- ประกาศเตือนสำคัญ -->
+            <div class="print-alert bg-[#FFFBEB] border-2 border-[#FCD34D] rounded-xl p-6 mb-6 shadow-sm flex items-start gap-4">
+                <div class="bg-yellow-500 text-white p-2 rounded-full flex-shrink-0 mt-1">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-yellow-900 mb-1">ประกาศสำคัญ</h3>
+                    <p class="text-gray-800 text-base leading-relaxed">
+                        เพื่อความปลอดภัยของข้อมูลท่าน เมื่อทำการล๊อคอินครั้งแรก <br class="hidden sm:block">
+                        <span class="text-red-600 font-bold underline text-lg">ให้เปลี่ยนรหัสผ่านใหม่ทั้งหมด ทันที!</span>
+                    </p>
+                </div>
+            </div>
+
+            <div class="text-center text-xs text-gray-400 no-print">
+                <p>โปรดเก็บเอกสารนี้ไว้เป็นความลับ</p>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // DOM Elements
+        const searchForm = document.getElementById('searchForm');
+        const searchInput = document.getElementById('searchInput');
+        const submitBtn = document.getElementById('submitBtn');
+        const loading = document.getElementById('loading');
+        const errorMsg = document.getElementById('errorMsg');
+        
+        const searchView = document.getElementById('searchView');
+        const listView = document.getElementById('listView');
+        const resultView = document.getElementById('resultView');
+        
+        const resultListContainer = document.getElementById('resultList');
+        const matchCountDisplay = document.getElementById('matchCount');
+        const studentDataContainer = document.getElementById('studentData');
+
+        // ตัวแปรเก็บข้อมูลชั่วคราว
+        let currentFoundRows = [];
+        let currentHeaders = [];
+
+        // --- Functions เปลี่ยนหน้าจอ ---
+        function showView(viewId) {
+            searchView.classList.add('hidden');
+            listView.classList.add('hidden');
+            resultView.classList.add('hidden');
+            
+            document.getElementById(viewId).classList.remove('hidden');
+            
+            // Re-trigger animation
+            const view = document.getElementById(viewId);
+            view.classList.remove('fade-in');
+            void view.offsetWidth; // trigger reflow
+            view.classList.add('fade-in');
+        }
+
+        // --- Event Listeners ปุ่มย้อนกลับ ---
+        document.getElementById('backToSearchBtn').addEventListener('click', function() {
+            showView('searchView');
+            searchInput.focus();
+        });
+
+        document.getElementById('backToListBtn').addEventListener('click', function() {
+            // ถ้าเจอหลายคน ให้กลับไปหน้ารายการ ถ้าเจอคนเดียวให้กลับไปหน้าค้นหา
+            if (currentFoundRows.length > 1) {
+                showView('listView');
+            } else {
+                showView('searchView');
+                searchInput.focus();
+            }
+        });
+
+        // --- Event Listener ฟอร์มค้นหา ---
+        searchForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const searchQuery = searchInput.value.trim().toLowerCase();
+            if (!searchQuery) return;
+
+            // UI Loading state
+            errorMsg.classList.add('hidden');
+            loading.classList.remove('hidden');
+            loading.classList.add('flex'); // ใช้ flex จัดกึ่งกลาง loading
+            submitBtn.disabled = true;
+            submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+            const sheetId = '1MCXDMX0jC4aXLG4d3LSiy4DHeb8RorDD26zICZTmkVY';
+
+            try {
+                // Fetch data via JSONP
+                const data = await new Promise((resolve, reject) => {
+                    const callbackName = 'gvizCallback';
+                    window[callbackName] = function(response) {
+                        delete window[callbackName];
+                        document.getElementById('jsonp-script')?.remove();
+                        resolve(response);
+                    };
+
+                    const script = document.createElement('script');
+                    script.id = 'jsonp-script';
+                    script.onerror = function() {
+                        delete window[callbackName];
+                        script.remove();
+                        reject(new Error("Network Error"));
+                    };
+                    script.src = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=responseHandler:${callbackName}`;
+                    document.body.appendChild(script);
+                });
+
+                // Extract Headers
+                let headers = data.table.cols.map(c => c ? c.label : '');
+                const rows = data.table.rows;
+                let startRowIndex = 0;
+                
+                if (headers.every(h => h === '')) {
+                    headers = rows[0].c.map(cell => cell && cell.v ? cell.v.toString() : '');
+                    startRowIndex = 1; 
+                }
+                currentHeaders = headers;
+
+                // Search logic (หาทุกรายการที่ตรง)
+                currentFoundRows = [];
+                for (let i = startRowIndex; i < rows.length; i++) {
+                    const rowData = rows[i].c;
+                    if (!rowData) continue;
+                    
+                    const rowValues = rowData.map(cell => cell && cell.v != null ? cell.v.toString().trim() : '');
+                    const isMatch = rowValues.some(val => val.toLowerCase().includes(searchQuery));
+                    
+                    if (isMatch) {
+                        currentFoundRows.push(rowValues);
+                    }
+                }
+
+                // Handle Results
+                if (currentFoundRows.length === 0) {
+                    // ไม่พบ
+                    errorMsg.innerHTML = `<svg class="w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> ไม่พบข้อมูลที่ตรงกับ <strong>"${searchInput.value}"</strong>`;
+                    errorMsg.classList.remove('hidden');
+                } else if (currentFoundRows.length === 1) {
+                    // พบ 1 คน -> ไปหน้า Card เลย
+                    renderResultCard(currentFoundRows[0]);
+                    showView('resultView');
+                } else {
+                    // พบหลายคน -> ไปหน้า List
+                    renderListView();
+                    showView('listView');
+                }
+
+            } catch (error) {
+                console.error("Error:", error);
+                errorMsg.innerHTML = '⚠️ เกิดข้อผิดพลาดในการดึงข้อมูล โปรดลองอีกครั้ง';
+                errorMsg.classList.remove('hidden');
+            } finally {
+                loading.classList.add('hidden');
+                loading.classList.remove('flex');
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        });
+
+        // --- Functions วาด UI ---
+        function renderListView() {
+            resultListContainer.innerHTML = '';
+            matchCountDisplay.textContent = currentFoundRows.length;
+
+            currentFoundRows.forEach((row, index) => {
+                // สมมติว่า ชื่อ หรือข้อมูลสำคัญอยู่คอลัมน์แรกๆ (index 0, 1, 2)
+                // พยายามดึงข้อความ 2 คอลัมน์แรกมาเป็นตัวแทนให้กด
+                let displayName = '';
+                let subName = '';
+                
+                // หาคอลัมน์ที่ไม่ว่าง
+                const nonEmptyValues = row.filter(val => val !== '');
+                if(nonEmptyValues.length >= 1) displayName = nonEmptyValues[0];
+                if(nonEmptyValues.length >= 2) subName = nonEmptyValues[1];
+
+                const div = document.createElement('div');
+                div.className = 'group flex items-center justify-between p-4 bg-white border border-gray-200 rounded-xl hover:border-blue-400 hover:shadow-md cursor-pointer transition-all';
+                div.onclick = () => {
+                    renderResultCard(row);
+                    showView('resultView');
+                };
+
+                div.innerHTML = `
+                    <div class="flex items-center overflow-hidden">
+                        <div class="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-lg mr-4 flex-shrink-0 group-hover:bg-blue-100 transition-colors">
+                            ${displayName.charAt(0) || '?'}
+                        </div>
+                        <div class="truncate">
+                            <p class="font-bold text-gray-900 truncate">${displayName}</p>
+                            <p class="text-sm text-gray-500 truncate">${subName}</p>
+                        </div>
+                    </div>
+                    <svg class="w-5 h-5 text-gray-400 group-hover:text-blue-500 transform group-hover:translate-x-1 transition-all flex-shrink-0 ml-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                    </svg>
+                `;
+                resultListContainer.appendChild(div);
+            });
+        }
+
+        function renderResultCard(rowData) {
+            studentDataContainer.innerHTML = '';
+            
+            currentHeaders.forEach((header, index) => {
+                const val = rowData[index];
+                if (header && val) { 
+                    // ใช้ Grid Layout สำหรับข้อมูลแต่ละช่อง
+                    const div = document.createElement('div');
+                    div.className = 'flex flex-col p-3 bg-gray-50 rounded-lg border border-gray-100';
+                    div.innerHTML = `
+                        <span class="text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">${header}</span>
+                        <span class="text-gray-900 font-semibold text-lg break-words">${val}</span>
+                    `;
+                    studentDataContainer.appendChild(div);
+                }
+            });
+        }
+    </script>
+</body>
+</html>
